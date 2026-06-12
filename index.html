@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DC Family Weekend · June 12–15</title>
+<meta name="description" content="Four days in Washington, DC — Nats game, Smithsonian, the Zoo, and Arlington. All by Metro.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    /* WMATA-inspired palette */
+    --green:  #00B140;
+    --yellow: #FFD100;
+    --red:    #BF0D3E;
+    --blue:   #009CDE;
+    --pylon:  #3E3127;   /* the brown of a Metro station pylon */
+    --paper:  #F7F6F3;
+    --ink:    #16130F;
+    --muted:  #6E665C;
+    --card:   #FFFFFF;
+    --hairline: #E4E0D8;
+    --display: "Barlow Condensed", "Helvetica Neue", Arial, sans-serif;
+    --body: "Inter", "Helvetica Neue", Arial, sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation:none!important;transition:none!important}
+  }
+  body{
+    font-family:var(--body);
+    background:var(--paper);
+    color:var(--ink);
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit}
+  :focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:4px}
+
+  /* ── Station-sign header ─────────────────────────── */
+  header{
+    background:var(--pylon);
+    color:#fff;
+    padding:28px 20px 22px;
+  }
+  .header-inner{max-width:760px;margin:0 auto}
+  .eyebrow{
+    font-family:var(--display);
+    font-weight:600;
+    font-size:15px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:rgba(255,255,255,.62);
+  }
+  header h1{
+    font-family:var(--display);
+    font-weight:700;
+    font-size:clamp(40px,9vw,64px);
+    line-height:.98;
+    letter-spacing:.005em;
+    text-transform:uppercase;
+    margin:6px 0 10px;
+  }
+  .line-strip{display:flex;gap:7px;margin-bottom:14px}
+  .line-strip span{height:7px;flex:1;border-radius:99px}
+  .header-meta{
+    font-size:14px;
+    color:rgba(255,255,255,.78);
+    max-width:56ch;
+  }
+  .header-meta strong{color:#fff;font-weight:600}
+
+  /* ── Day tabs (line bullets) ─────────────────────── */
+  nav{
+    position:sticky;top:0;z-index:1000;
+    background:var(--paper);
+    border-bottom:1px solid var(--hairline);
+  }
+  .tabs{
+    max-width:760px;margin:0 auto;
+    display:flex;gap:6px;
+    padding:10px 14px;
+    overflow-x:auto;
+  }
+  .tab{
+    appearance:none;border:1px solid var(--hairline);
+    background:var(--card);
+    border-radius:99px;
+    padding:8px 14px 8px 9px;
+    font-family:var(--body);
+    font-size:13.5px;font-weight:600;
+    color:var(--ink);
+    display:flex;align-items:center;gap:8px;
+    cursor:pointer;white-space:nowrap;
+    transition:border-color .15s, box-shadow .15s;
+  }
+  .tab .bullet{
+    width:20px;height:20px;border-radius:50%;
+    display:inline-flex;align-items:center;justify-content:center;
+    font-family:var(--display);font-weight:700;font-size:12px;
+    color:#fff;flex:none;
+  }
+  .tab[data-line="yellow"] .bullet{color:var(--ink)}
+  .tab[aria-selected="true"]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+  .tab small{font-weight:500;color:var(--muted)}
+
+  /* ── Map ─────────────────────────────────────────── */
+  #map{
+    height:340px;
+    max-width:760px;
+    margin:16px auto 0;
+    border-radius:14px;
+    border:1px solid var(--hairline);
+  }
+  @media(min-width:700px){#map{height:400px}}
+  .map-wrap{padding:0 14px}
+  .leaflet-popup-content{font-family:var(--body);font-size:13px;line-height:1.45}
+  .leaflet-popup-content b{font-family:var(--display);font-size:16px;letter-spacing:.02em;text-transform:uppercase}
+
+  /* ── Day sections / the line timeline ────────────── */
+  main{max-width:760px;margin:0 auto;padding:8px 14px 40px}
+  .day{padding-top:18px}
+  .day[hidden]{display:none}
+  .day-head{
+    display:flex;align-items:baseline;gap:12px;
+    margin:10px 2px 4px;
+  }
+  .day-head h2{
+    font-family:var(--display);
+    font-weight:700;font-size:34px;
+    text-transform:uppercase;letter-spacing:.01em;
+    line-height:1;
+  }
+  .day-head .wx{
+    font-size:13px;font-weight:600;color:var(--muted);
+  }
+  .day-sub{color:var(--muted);font-size:14.5px;margin:0 2px 18px;max-width:60ch}
+
+  .line{
+    position:relative;
+    padding-left:34px;
+  }
+  .line::before{
+    content:"";
+    position:absolute;left:10px;top:14px;bottom:14px;
+    width:8px;border-radius:99px;
+    background:var(--line-color,#999);
+  }
+  .stop{
+    position:relative;
+    background:var(--card);
+    border:1px solid var(--hairline);
+    border-radius:12px;
+    padding:14px 16px;
+    margin-bottom:14px;
+  }
+  .stop::before{ /* station dot */
+    content:"";
+    position:absolute;left:-30px;top:20px;
+    width:16px;height:16px;border-radius:50%;
+    background:#fff;
+    border:4px solid var(--line-color,#999);
+  }
+  .stop.transfer::before{ /* transit instructions = open dot */
+    background:var(--line-color,#999);
+    width:10px;height:10px;left:-27px;top:23px;
+    border:3px solid #fff;
+    box-shadow:0 0 0 2px var(--line-color,#999);
+  }
+  .stop .time{
+    font-family:var(--display);
+    font-weight:700;font-size:15px;
+    letter-spacing:.08em;
+    color:var(--muted);
+  }
+  .stop h3{
+    font-family:var(--display);
+    font-weight:600;font-size:22px;
+    letter-spacing:.015em;text-transform:uppercase;
+    line-height:1.1;margin:1px 0 4px;
+  }
+  .stop p{font-size:14px;color:#3d362e}
+  .stop p + p{margin-top:6px}
+  .stop .badge{
+    display:inline-block;
+    font-size:11.5px;font-weight:700;
+    letter-spacing:.05em;text-transform:uppercase;
+    padding:2px 8px;border-radius:99px;
+    background:var(--paper);
+    border:1px solid var(--hairline);
+    color:var(--muted);
+    margin-left:6px;vertical-align:2px;
+  }
+  .stop .badge.ok{background:#E7F6EC;border-color:#BFE5CC;color:#0B6B2E}
+  .stop .badge.act{background:#FFF3D6;border-color:#F0DCA0;color:#7A5A00}
+  .stop.transfer{
+    background:transparent;border:none;padding:8px 4px;margin-bottom:10px;
+  }
+  .stop.transfer p{
+    font-size:13px;color:var(--muted);
+  }
+  .stop.transfer p b{color:var(--ink)}
+  .tel{font-weight:600;text-decoration-color:var(--hairline)}
+
+  /* ── Footer ──────────────────────────────────────── */
+  footer{
+    border-top:1px solid var(--hairline);
+    background:var(--card);
+    padding:26px 14px 40px;
+  }
+  .foot-inner{max-width:760px;margin:0 auto;font-size:13.5px;color:var(--muted)}
+  .foot-inner h4{
+    font-family:var(--display);font-size:18px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.04em;color:var(--ink);
+    margin-bottom:8px;
+  }
+  .foot-inner ul{list-style:none}
+  .foot-inner li{padding:3px 0}
+  .foot-inner li b{color:var(--ink)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="eyebrow">Westin Crystal City · No car, all Metro</div>
+    <h1>DC Family Weekend</h1>
+    <div class="line-strip" aria-hidden="true">
+      <span style="background:var(--green)"></span>
+      <span style="background:var(--yellow)"></span>
+      <span style="background:var(--red)"></span>
+      <span style="background:var(--blue)"></span>
+    </div>
+    <p class="header-meta">
+      <strong>June 12–15, 2026.</strong> Four days, one ballgame, two booked dinners,
+      and a panda. Add <strong>SmarTrip to your phone wallet before Friday</strong> —
+      kids under 5 ride free.
+    </p>
+  </div>
+</header>
+
+<nav aria-label="Days">
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-fri" data-line="green" aria-selected="true" aria-controls="day-fri">
+      <span class="bullet" style="background:var(--green)">F</span>Fri <small>· Nats</small>
+    </button>
+    <button class="tab" role="tab" id="tab-sat" data-line="yellow" aria-selected="false" aria-controls="day-sat">
+      <span class="bullet" style="background:var(--yellow)">S</span>Sat <small>· Mall</small>
+    </button>
+    <button class="tab" role="tab" id="tab-sun" data-line="red" aria-selected="false" aria-controls="day-sun">
+      <span class="bullet" style="background:var(--red)">S</span>Sun <small>· Zoo</small>
+    </button>
+    <button class="tab" role="tab" id="tab-mon" data-line="blue" aria-selected="false" aria-controls="day-mon">
+      <span class="bullet" style="background:var(--blue)">M</span>Mon <small>· Arlington</small>
+    </button>
+  </div>
+</nav>
+
+<div class="map-wrap"><div id="map" role="img" aria-label="Map of the day's stops"></div></div>
+
+<main>
+
+  <!-- FRIDAY -->
+  <section class="day" id="day-fri" role="tabpanel" aria-labelledby="tab-fri" style="--line-color:var(--green)">
+    <div class="day-head"><h2>Friday — Game Day</h2><span class="wx">95° · 70% rain</span></div>
+    <p class="day-sub">Land, drop bags, ride to the ballpark. Pack ponchos — summer storms here
+      usually blow through in 30–45 minutes, so expect a delay before a cancellation.</p>
+    <div class="line">
+      <div class="stop">
+        <div class="time">BY 2:00 PM</div>
+        <h3>Check in · Westin Crystal City</h3>
+        <p>Mom: DCA is a 5-minute ride. BWI crew: budget 60–75 minutes by car,
+           or Amtrak/MARC to Union Station + Metro.</p>
+      </div>
+      <div class="stop transfer">
+        <p><b>Metro to the game (~20 min):</b> Crystal City → Yellow Line → L'Enfant Plaza →
+           Green Line one stop → Navy Yard-Ballpark.</p>
+      </div>
+      <div class="stop">
+        <div class="time">4:30 PM</div>
+        <h3>Bluejacket <span class="badge">Optional</span></h3>
+        <p>Pre-game brewery dinner 3 blocks from the gates — or skip it and eat
+           inside the park (the food's genuinely decent).</p>
+      </div>
+      <div class="stop">
+        <div class="time">6:45 PM</div>
+        <h3>Nats vs Mariners · Nationals Park</h3>
+        <p>Gates open ~90 minutes early. Bag policy is strict — small bags only,
+           but diaper bags are allowed.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SATURDAY -->
+  <section class="day" id="day-sat" role="tabpanel" aria-labelledby="tab-sat" hidden style="--line-color:var(--yellow)">
+    <div class="day-head"><h2>Saturday — Mall + The Hill</h2><span class="wx">88° · dry ☀</span></div>
+    <p class="day-sub">Best weather of the trip. One museum done right, a Capitol Hill loop,
+      then tapas downtown and a no-transfer Yellow Line ride home.</p>
+    <div class="line">
+      <div class="stop">
+        <div class="time">9:00 AM SHARP</div>
+        <h3>Library of Congress pass drop <span class="badge act">Phone task</span></h3>
+        <p>Same-day timed passes open online at 9:00. One person refreshes while
+           everyone else queues for the museum. Grab any 2:00–3:30 slot.</p>
+      </div>
+      <div class="stop">
+        <div class="time">10:00 AM</div>
+        <h3>Natural History Museum</h3>
+        <p>Be at the doors at open — Saturday crowds build fast. Dinosaurs first
+           while the kids have energy, Hope Diamond after. Cap it at 3 hours.</p>
+      </div>
+      <div class="stop">
+        <div class="time">1:00 PM</div>
+        <h3>Lunch on the Mall</h3>
+        <p>Food trucks along Constitution Ave or the museum café.</p>
+      </div>
+      <div class="stop">
+        <div class="time">2:30 PM</div>
+        <h3>Library of Congress <em style="font-style:normal;color:var(--muted)">or</em> Botanic Garden</h3>
+        <p>Got passes? The Jefferson Building is the biggest wow-per-minute interior in DC.
+           No passes? The Botanic Garden needs none, sits at the foot of the Capitol,
+           and the rainforest conservatory is a kid favorite.</p>
+      </div>
+      <div class="stop">
+        <div class="time">3:45 PM</div>
+        <h3>Capitol + Supreme Court</h3>
+        <p>Exteriors, grounds, and the family photo.</p>
+      </div>
+      <div class="stop transfer">
+        <p><b>To dinner (~20 min):</b> Capitol South → Blue/Orange → Metro Center →
+           3-block walk north.</p>
+      </div>
+      <div class="stop">
+        <div class="time">6:00 PM</div>
+        <h3>Boqueria Penn Quarter <span class="badge ok">Booked ✓</span></h3>
+        <p>Spanish tapas + paella for the table. <a class="tel" href="tel:+12025523268">(202) 552-3268</a></p>
+        <p><b>Ride home:</b> Gallery Place → Yellow Line direct to Crystal City. No transfer.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SUNDAY -->
+  <section class="day" id="day-sun" role="tabpanel" aria-labelledby="tab-sun" hidden style="--line-color:var(--red)">
+    <div class="day-head"><h2>Sunday — Zoo, Early</h2><span class="wx">90° · 45% PM rain</span></div>
+    <p class="day-sub">Pandas are morning animals and so are we today: in by 8:30, out by noon,
+      ahead of the heat and the storms. Free afternoon, then everyone — plus the new
+      arrivals — for dinner.</p>
+    <div class="line">
+      <div class="stop transfer">
+        <p><b>Metro to the Zoo (~35 min):</b> Crystal City → Yellow → Gallery Place →
+           Red Line → Woodley Park-Zoo, then a 10-min uphill walk.</p>
+      </div>
+      <div class="stop">
+        <div class="time">8:30 AM</div>
+        <h3>National Zoo <span class="badge ok">Passes booked ✓</span></h3>
+        <p>Everyone needs a pass on their phone, including the kids. Bao Li and
+           Qing Bao are most active early. Enter at the top (Connecticut Ave) and
+           walk downhill.</p>
+      </div>
+      <div class="stop">
+        <div class="time">12:00 PM</div>
+        <h3>Lunch · Woodley Park</h3>
+        <p>Casual spots directly across from the zoo entrance.</p>
+      </div>
+      <div class="stop">
+        <div class="time">AFTERNOON</div>
+        <h3>Free play</h3>
+        <p>Georgetown Waterfront, the hotel pool, or the American History Museum
+           if the rain shows up. Kole's on move-in duty — see you at dinner.</p>
+      </div>
+      <div class="stop">
+        <div class="time">6:30 PM</div>
+        <h3>Matchbox Pentagon City <span class="badge ok">Booked ✓</span></h3>
+        <p>Welcome dinner for the whole crew, new arrivals included. Walkable-ish
+           from the hotel, one Metro stop if it's pouring.
+           <a class="tel" href="tel:+17033403884">(703) 340-3884</a></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- MONDAY -->
+  <section class="day" id="day-mon" role="tabpanel" aria-labelledby="tab-mon" hidden style="--line-color:var(--blue)">
+    <div class="day-head"><h2>Monday — Arlington</h2><span class="wx">79° · clear ☀</span></div>
+    <p class="day-sub">The best weather of the trip and the closest stop to the hotel —
+      a quiet, meaningful finish before flights.</p>
+    <div class="line">
+      <div class="stop transfer">
+        <p><b>Metro (~10 min):</b> Crystal City → Blue Line two stops →
+           Arlington Cemetery station.</p>
+      </div>
+      <div class="stop">
+        <div class="time">8:30 AM</div>
+        <h3>Arlington National Cemetery</h3>
+        <p>Changing of the Guard runs every half hour in summer. It's a 15-minute
+           uphill walk to the Tomb — the hop-on tram is worth it for the little one.
+           Two hours is plenty.</p>
+      </div>
+      <div class="stop">
+        <div class="time">11:00 AM</div>
+        <h3>Checkout + lunch · Crystal City</h3>
+        <p>Back to the Westin for bags, quick lunch nearby.</p>
+      </div>
+      <div class="stop">
+        <div class="time">DEPARTURES</div>
+        <h3>✈ Safe travels</h3>
+        <p>BWI flyers: leave <b>3+ hours</b> before the flight. DCA: you're basically there.</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="foot-inner">
+    <h4>Pocket reference</h4>
+    <ul>
+      <li><b>Boqueria Penn Quarter</b> · Sat 6:00 PM · (202) 552-3268</li>
+      <li><b>Matchbox Pentagon City</b> · Sun 6:30 PM · (703) 340-3884</li>
+      <li><b>Zoo passes</b> · everyone needs one on their phone, kids included</li>
+      <li><b>Metro fare</b> · SmarTrip in Apple/Google Wallet · under 5 ride free</li>
+      <li><b>Nats Park bags</b> · small bags only, diaper bags OK</li>
+    </ul>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+  const LINE_COLORS = { fri:"#00B140", sat:"#E0B500", sun:"#BF0D3E", mon:"#009CDE" };
+
+  const STOPS = {
+    fri: [
+      {name:"Westin Crystal City", lat:38.85725, lng:-77.05258, note:"Home base"},
+      {name:"Bluejacket", lat:38.87511, lng:-77.00081, note:"Pre-game dinner, 4:30"},
+      {name:"Nationals Park", lat:38.87301, lng:-77.00743, note:"First pitch 6:45"}
+    ],
+    sat: [
+      {name:"Natural History Museum", lat:38.89127, lng:-77.02607, note:"Doors at 10:00"},
+      {name:"Library of Congress", lat:38.88868, lng:-77.00472, note:"2:30 if passes land"},
+      {name:"US Botanic Garden", lat:38.88815, lng:-77.01288, note:"No-pass fallback"},
+      {name:"US Capitol", lat:38.88994, lng:-77.00905, note:"Photos, 3:45"},
+      {name:"Boqueria Penn Quarter", lat:38.89953, lng:-77.02339, note:"Dinner 6:00 — booked"}
+    ],
+    sun: [
+      {name:"National Zoo", lat:38.92962, lng:-77.04978, note:"8:30 — passes booked"},
+      {name:"Woodley Park lunch", lat:38.92440, lng:-77.05240, note:"Noon, across from zoo"},
+      {name:"Matchbox Pentagon City", lat:38.86294, lng:-77.06028, note:"Welcome dinner 6:30 — booked"}
+    ],
+    mon: [
+      {name:"Arlington National Cemetery", lat:38.87687, lng:-77.07079, note:"8:30, Guard every :00/:30"},
+      {name:"Westin Crystal City", lat:38.85725, lng:-77.05258, note:"Checkout 11:00"}
+    ]
+  };
+
+  let map = null, layer = null;
+  let currentDay = "fri";
+
+  function showDay(key){
+    currentDay = key;
+    if (!map) return; // map unavailable — itinerary still works
+    layer.clearLayers();
+    const color = LINE_COLORS[key];
+    const pts = STOPS[key].map(s => {
+      L.circleMarker([s.lat, s.lng], {
+        radius:9, color:color, weight:4, fillColor:"#fff", fillOpacity:1
+      }).bindPopup(`<b>${s.name}</b><br>${s.note}`).addTo(layer);
+      return [s.lat, s.lng];
+    });
+    if (pts.length > 1){
+      L.polyline(pts, {color:color, weight:5, opacity:.55, dashArray:"1 9", lineCap:"round"}).addTo(layer);
+    }
+    map.fitBounds(L.latLngBounds(pts).pad(0.22));
+  }
+
+  // Tabs work with or without the map
+  const tabs = document.querySelectorAll(".tab");
+  const days = {fri:"day-fri", sat:"day-sat", sun:"day-sun", mon:"day-mon"};
+  tabs.forEach(tab => {
+    tab.addEventListener("click", () => {
+      const key = tab.id.replace("tab-","");
+      tabs.forEach(t => t.setAttribute("aria-selected", t === tab ? "true" : "false"));
+      Object.entries(days).forEach(([k, id]) => {
+        document.getElementById(id).hidden = (k !== key);
+      });
+      showDay(key);
+    });
+  });
+
+  // Initialize the map only once everything (including Leaflet) has loaded
+  window.addEventListener("load", () => {
+    if (typeof L === "undefined"){
+      // Leaflet failed to load (offline / blocked CDN) — hide the map, keep the page useful
+      document.getElementById("map").style.display = "none";
+      return;
+    }
+    map = L.map("map", {scrollWheelZoom:false});
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+    layer = L.layerGroup().addTo(map);
+    showDay(currentDay);
+  });
+</script>
+</body>
+</html>
